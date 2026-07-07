@@ -2,15 +2,8 @@
 
 set -eu
 
-SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
-SDK_VERSION="2.2.0"
-
-rm -rf "${SCRIPT_DIR}/../libs"
-mkdir -p "${SCRIPT_DIR}/../libs"
-
-pushd "${SCRIPT_DIR}/../libs"
-wget "https://switchboard-sdk-public.s3.amazonaws.com/builds/release/${SDK_VERSION}/android/SwitchboardSDK.aar"
-wget "https://switchboard-sdk-public.s3.amazonaws.com/builds/release/${SDK_VERSION}/android/SwitchboardUI.aar"
-wget "https://switchboard-sdk-public.s3.amazonaws.com/builds/release/${SDK_VERSION}/android/SwitchboardAudioEffects.aar"
-wget "https://switchboard-sdk-public.s3.amazonaws.com/builds/release/${SDK_VERSION}/android/SwitchboardSuperpowered.aar"
-popd
+# The Switchboard SDK is now resolved by Gradle from the Synervoz Maven repository (see
+# settings.gradle.kts and gradle/libs.versions.toml), pinned to a specific version. There is
+# nothing to download here anymore; this script is kept as a no-op so the existing CI Setup stage
+# continues to pass.
+echo "No setup required: Switchboard SDK is resolved via Gradle from the Synervoz Maven repository."
