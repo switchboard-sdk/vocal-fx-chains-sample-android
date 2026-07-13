@@ -2,113 +2,109 @@ package com.synervoz.vocalfxchainsapp
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.media.AudioDeviceInfo
-import android.media.AudioManager
 import android.os.Bundle
-import android.view.MenuItem
 import android.view.WindowManager
-import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.ActivityCompat
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.fragment.app.Fragment
-import androidx.fragment.app.commit
-import androidx.lifecycle.lifecycleScope
-import androidx.fragment.app.replace
-import com.synervoz.switchboard.sdk.SwitchboardSDK
+import com.synervoz.switchboard.sdk.Switchboard
 import com.synervoz.switchboardsuperpowered.SuperpoweredExtension
-import com.synervoz.vocalfxchainsapp.databinding.ActivityMainBinding
-import com.synervoz.vocalfxchainsapp.ui.recording.RecordingFragment
-import kotlinx.coroutines.launch
+import com.synervoz.vocalfxchainsapp.ui.fxediting.FXEditingScreen
+import com.synervoz.vocalfxchainsapp.ui.recording.RecordingScreen
+import com.synervoz.vocalfxchainsapp.ui.theme.VocalFXChainsAppTheme
 
-class MainActivity : AppCompatActivity() {
+private enum class Screen { RECORDING, FX_EDITING }
 
-    private lateinit var binding: ActivityMainBinding
+class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        binding = ActivityMainBinding.inflate(layoutInflater)
-        setContentView(binding.root)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        SwitchboardSDK.initialize(this, Config.clientID, Config.clientSecret)
-        SuperpoweredExtension.initialize(Config.superpoweredLicenseKey)
-
-        if (!requestPermission()) return
-        if (savedInstanceState == null) {
-            lifecycleScope.launch {
-                supportFragmentManager.commit {
-                    replace<RecordingFragment>(R.id.container)
-                    setReorderingAllowed(true)
-                }
-            }
-        }
-
-    }
-
-    val isHeadset: Boolean
-        get() {
-            val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
-            return audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
-                it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES || it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET
-                        || it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
-            }
-        }
-
-    private fun requestPermission(): Boolean {
-        val permissions = arrayOf(
-            Manifest.permission.RECORD_AUDIO,
+        // Load Superpowered before initialize() so its license (from the extensions config) is
+        // applied and its nodes can be instantiated.
+        SuperpoweredExtension.load()
+        Switchboard.initialize(
+            this,
+            Config.clientID,
+            Config.clientSecret,
+            mapOf("Superpowered" to mapOf("superpoweredLicenseKey" to Config.superpoweredLicenseKey)),
         )
 
-        for (permission in permissions) {
-            if (ContextCompat.checkSelfPermission(
-                    this,
-                    permission
-                ) != PackageManager.PERMISSION_GRANTED
-            ) {
-                ActivityCompat.requestPermissions(this, permissions, 0)
-                return false
-            }
-        }
-
-        return true
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != 0 || grantResults.isEmpty() || grantResults.size != permissions.size) return
-        var hasAllPermissions = true
-
-        for (grantResult in grantResults)
-            if (grantResult != PackageManager.PERMISSION_GRANTED) {
-                hasAllPermissions = false
-                Toast.makeText(
-                    applicationContext,
-                    "Please allow all permissions for the app.",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        if (hasAllPermissions) {
-            lifecycleScope.launch {
-                supportFragmentManager.commit {
-                    replace<RecordingFragment>(R.id.container)
-                    setReorderingAllowed(true)
+        setContent {
+            VocalFXChainsAppTheme {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    MicrophonePermissionGate {
+                        AppNavigation()
+                    }
                 }
             }
         }
     }
+}
 
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            android.R.id.home -> {
-                onBackPressed()
-                return true
+@Composable
+private fun AppNavigation() {
+    var screen by remember { mutableStateOf(Screen.RECORDING) }
+    when (screen) {
+        Screen.RECORDING -> RecordingScreen(onFinish = { screen = Screen.FX_EDITING })
+        // A fresh screen instance is created per navigation so its audio engine is torn down
+        // (via DisposableEffect) when navigating away.
+        Screen.FX_EDITING -> FXEditingScreen(onBack = { screen = Screen.RECORDING })
+    }
+}
+
+@Composable
+private fun MicrophonePermissionGate(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    var granted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
+        granted = isGranted
+    }
+    LaunchedEffect(Unit) {
+        if (!granted) launcher.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    if (granted) {
+        content()
+    } else {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("Microphone permission is required to record vocals.")
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = { launcher.launch(Manifest.permission.RECORD_AUDIO) }) {
+                Text("Grant permission")
             }
         }
-        return super.onOptionsItemSelected(item)
     }
 }

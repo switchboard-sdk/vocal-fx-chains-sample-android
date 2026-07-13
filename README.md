@@ -10,13 +10,13 @@
 
 ## Setup
 
-Before opening the project please run:
+No manual setup step is required. The SwitchboardSDK and its Superpowered extension are declared as Gradle dependencies (see `gradle/libs.versions.toml`) and resolved automatically from Maven when you build. Just open the project in Android Studio, or run:
 
 ```
-bash scripts/setup.sh
+./gradlew assembleDebug
 ```
 
-This will download the necessary libraries to build the project.
+The app targets **SwitchboardSDK 3.2.4** and is built with **Jetpack Compose** for the UI and the **v3 JSON audio-graph API** for the audio engines.
 
 ## About Vocal FX Chains
 
@@ -78,7 +78,7 @@ idMute-->idMixer
 idMixer-->idOutput(OutputNode)
 ```
 
-To run our FX chains we utilize a `SubgraphProcessorNode` in which we pass our FX audio graphs. This node is plugged in between the recorded voice player and the final mixer of our Karaoke App. `SubgraphProcessorNode` is capable of hot-plugging different audio graphs while running in real time, enabling us to switch between the different FX chains.
+Each FX chain is a `SubgraphProcessor` node whose graph is described inline as JSON. Both chains live in the graph at once; a `BusSelect` picks the active chain and a second `BusSelect` toggles the whole FX section against the dry signal, so switching chains or toggling FX needs no engine rebuild. Chain, preset and volume changes are applied at runtime via `setValue`.
 
 ### FX Editing
 
